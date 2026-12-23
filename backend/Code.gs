@@ -127,7 +127,7 @@ function doGet(e) {
       return jsonResponse_({
         ok: true,
         service: 'Control y Trazabilidad de Tarimas CEDIS Petco',
-        version: '1.1.2',
+        version: '1.1.3',
         serverTime: formatDateTime_(now, cfg.TIMEZONE),
         turnoActual: determineShift_(now, cfg)
       });
@@ -177,7 +177,7 @@ function doPost(e) {
       return jsonResponse_({
         ok: true,
         service: 'Control y Trazabilidad de Tarimas CEDIS Petco',
-        version: '1.1.2',
+        version: '1.1.3',
         serverTime: formatDateTime_(nowPing, cfgPing.TIMEZONE),
         turnoActual: determineShift_(nowPing, cfgPing)
       });
@@ -1018,10 +1018,15 @@ function getUniqueZones_(ss, onlyActive) {
       map[zonaKey] = {
         idZona: zonaKey,
         nombreZona: zonaKey,
+        codigoIdZona: row.idZona || '',
+        codigosIdZona: [],
         ubicaciones: [],
         estatus: row.estatus
       };
       order.push(zonaKey);
+    }
+    if (row.idZona && map[zonaKey].codigosIdZona.indexOf(row.idZona) === -1) {
+      map[zonaKey].codigosIdZona.push(row.idZona);
     }
     var locs = row.ubicacionesRow || [];
     for (var j = 0; j < locs.length; j++) {
@@ -1034,7 +1039,43 @@ function getUniqueZones_(ss, onlyActive) {
     }
   }
 
-  return order.map(function(k) { return map[k]; });
+  return order.map(function(k) {
+    var z = map[k];
+    // Si una zona tiene un solo ID_ZONA (ej. Z-01) lo exponemos directo; si tiene varios, los resumimos
+    z.codigoIdZona = z.codigosIdZona.length === 1
+      ? z.codigosIdZona[0]
+      : (z.codigosIdZona.length > 1 ? z.codigosIdZona[0] : '');
+    return z;
+  });
+}
+
+function resolveIdZonaForPallet_(zoneRows, zonaActual, ubicacionActual) {
+  var zTarget = String(zonaActual || '').trim().toUpperCase();
+  var uTarget = String(ubicacionActual || '').trim().toUpperCase().replace(/\s+/g, '');
+
+  // 1. Si coincide la ubicación y la zona actual, devolver el ID_ZONA exacto de esa fila
+  if (uTarget) {
+    for (var i = 0; i < zoneRows.length; i++) {
+      var r = zoneRows[i];
+      if (zTarget && r.nombreZona !== zTarget) continue;
+      var locs = r.ubicacionesRow || [];
+      for (var j = 0; j < locs.length; j++) {
+        if (locs[j].replace(/\s+/g, '') === uTarget) {
+          return r.idZona || '';
+        }
+      }
+    }
+  }
+
+  // 2. Si la tarima se movió a otra zona, devolver el ID_ZONA correspondiente a su ZONA_ACTUAL
+  if (zTarget) {
+    for (var k = 0; k < zoneRows.length; k++) {
+      if (zoneRows[k].nombreZona === zTarget || zoneRows[k].idZona === zTarget) {
+        return zoneRows[k].idZona || '';
+      }
+    }
+  }
+  return '';
 }
 
 /**
@@ -1479,6 +1520,9 @@ function handleGetPallet_(ss, session, payload) {
     return b.minutos - a.minutos;
   });
 
+  var zoneRows = getZonesList_(ss, false);
+  var idZonaActual = resolveIdZonaForPallet_(zoneRows, pallet.zonaActual, pallet.ubicacionActual);
+
   return {
     ok: true,
     pallet: {
@@ -1486,6 +1530,7 @@ function handleGetPallet_(ss, session, payload) {
       codigoOriginal: pallet.codigoOriginal,
       numeroTienda: pallet.numeroTienda,
       ubicacionActual: pallet.ubicacionActual,
+      idZonaActual: idZonaActual,
       fechaCreacion: pallet.fechaCreacion,
       usuarioCreador: pallet.usuarioCreador,
       numeroEmpleadoCreador: pallet.numeroEmpleadoCreador,
@@ -1510,6 +1555,7 @@ function handleListRecentPallets_(ss, session, payload) {
   var cfg = getConfigMap_(ss);
   var nowMs = new Date().getTime();
   var pallets = getAllPallets_(ss);
+  var zoneRows = getZonesList_(ss, false);
 
   var filtered = pallets.filter(function(p) {
     if (zona && p.zonaActual !== zona) return false;
@@ -1532,6 +1578,7 @@ function handleListRecentPallets_(ss, session, payload) {
       idTarima: p.idTarima,
       numeroTienda: p.numeroTienda,
       ubicacionActual: p.ubicacionActual,
+      idZonaActual: resolveIdZonaForPallet_(zoneRows, p.zonaActual, p.ubicacionActual),
       fechaCreacion: p.fechaCreacion,
       usuarioCreador: p.usuarioCreador,
       zonaActual: p.zonaActual,

@@ -926,8 +926,10 @@ input:focus, select:focus, textarea:focus {
 }
 
 .current-zone-box small {
+  display: block;
   color: #CBD5E1;
   font-size: 0.78rem;
+  margin-top: 0.15rem;
 }
 
 .zone-touch-grid {

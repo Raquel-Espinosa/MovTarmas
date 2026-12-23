@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 
-  <link rel="stylesheet" href="styles.css?v=1.2.0">
+  <link rel="stylesheet" href="styles.css?v=1.2.1">
 
   <!-- Librerías externas confiables (QR, Código de barras, Escáner cámara, Gráficas, Exportación Excel) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
@@ -28,8 +28,8 @@
       ENABLE_AUDIO_FEEDBACK: true
     };
   </script>
-  <script src="config.js?v=1.2.0" defer></script>
-  <script src="app.js?v=1.2.0" defer></script>
+  <script src="config.js?v=1.2.1" defer></script>
+  <script src="app.js?v=1.2.1" defer></script>
 </head>
 <body>
   <!-- ======================================================================
@@ -433,13 +433,17 @@
                   <div class="pallet-big-id mono" id="move-pallet-id">---</div>
                   <div class="pallet-sub-meta">
                     <span class="badge badge-info" id="move-pallet-store">Tienda: ---</span>
+                    <span class="badge badge-success" id="move-pallet-location">Ubic: ---</span>
                     <span class="badge badge-neutral" id="move-pallet-type">---</span>
+                  </div>
+                  <div class="pallet-sub-meta mt-sm">
                     <span id="move-pallet-dwell">---</span>
                   </div>
                 </div>
                 <div class="current-zone-box">
                   <span class="field-caption">ZONA ACTUAL</span>
                   <div class="current-zone-value" id="move-current-zone">---</div>
+                  <small class="mono" id="move-current-idzona">ID_ZONA: ---</small>
                   <small id="move-last-date">---</small>
                 </div>
               </div>
@@ -506,8 +510,16 @@
 
               <div class="detail-kpi-grid">
                 <div class="detail-box detail-box-highlight">
-                  <span>Zona Actual</span>
+                  <span>Zona Actual (NOMBRE_ZONA)</span>
                   <strong id="detail-current-zone">---</strong>
+                </div>
+                <div class="detail-box detail-box-highlight">
+                  <span>ID_ZONA</span>
+                  <strong class="mono" id="detail-id-zona">---</strong>
+                </div>
+                <div class="detail-box">
+                  <span>Ubicación</span>
+                  <strong class="mono" id="detail-location">---</strong>
                 </div>
                 <div class="detail-box">
                   <span>Número de Tienda</span>
@@ -572,15 +584,16 @@
                   <tr>
                     <th>ID Tarima</th>
                     <th>Tienda</th>
+                    <th>Ubicación</th>
+                    <th>ID_ZONA</th>
                     <th>Zona Actual</th>
-                    <th>Tipo</th>
                     <th>Último Movimiento</th>
                     <th>Permanencia</th>
                     <th>Acciones</th>
                   </tr>
                 </thead>
                 <tbody id="recent-pallets-tbody">
-                  <tr><td colspan="7" class="text-center text-muted">Cargando tarimas...</td></tr>
+                  <tr><td colspan="8" class="text-center text-muted">Cargando tarimas...</td></tr>
                 </tbody>
               </table>
             </div>

@@ -835,25 +835,31 @@
     $('move-pallet-workspace').classList.remove('hidden');
     $('move-pallet-id').textContent = pallet.idTarima;
     $('move-pallet-store').textContent = 'Tienda: ' + (pallet.numeroTienda || '—');
+    $('move-pallet-location').textContent = 'Ubic: ' + (pallet.ubicacionActual || '—');
     $('move-pallet-type').textContent = pallet.tipoTarima || 'ESTANDAR';
-    $('move-pallet-dwell').textContent = formatDuration(pallet.tiempoEnZonaActualMin);
+    $('move-pallet-dwell').textContent = 'Permanencia: ' + formatDuration(pallet.tiempoEnZonaActualMin);
     $('move-current-zone').textContent = pallet.zonaActual;
+    $('move-current-idzona').textContent = 'ID_ZONA: ' + (pallet.idZonaActual || '—');
     $('move-last-date').textContent = 'Último mov: ' + (pallet.ultimoMovimiento || pallet.fechaCreacion);
     $('move-observations').value = '';
 
-    // Renderizar únicamente botones táctiles de zonas destino (solo ID_ZONA, bloqueando la zona actual)
+    // Renderizar botones táctiles de zonas destino mostrando NOMBRE_ZONA y su ID_ZONA
     const grid = $('move-zone-buttons');
     grid.innerHTML = '';
 
     state.zones.forEach(z => {
-      const zonaName = z.idZona || z.nombreZona;
+      const zonaName = z.nombreZona || z.idZona;
+      const idCode = z.codigoIdZona && z.codigoIdZona !== zonaName ? z.codigoIdZona : '';
       const isCurrent = zonaName === pallet.zonaActual;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'zone-btn';
       btn.dataset.zone = zonaName;
       btn.disabled = isCurrent;
-      btn.innerHTML = `<span>${escapeHtml(zonaName)}</span><small>${isCurrent ? 'Zona actual' : 'Tocar destino'}</small>`;
+      const subText = isCurrent
+        ? 'Zona actual'
+        : (idCode ? `ID: ${idCode}` : 'Tocar destino');
+      btn.innerHTML = `<span>${escapeHtml(zonaName)}</span><small>${escapeHtml(subText)}</small>`;
       if (!isCurrent) {
         btn.addEventListener('click', () => selectMoveDestination(zonaName));
       }
@@ -958,6 +964,8 @@
     $('search-detail-container').classList.remove('hidden');
     $('detail-pallet-id').textContent = p.idTarima;
     $('detail-current-zone').textContent = p.zonaActual;
+    $('detail-id-zona').textContent = p.idZonaActual || '—';
+    $('detail-location').textContent = p.ubicacionActual || '—';
     $('detail-store').textContent = p.numeroTienda || '—';
     $('detail-created-at').textContent = p.fechaCreacion;
     $('detail-creator').textContent = p.usuarioCreador;
@@ -1020,13 +1028,13 @@
   async function loadRecentPallets() {
     const zona = $('recent-pallets-zone-filter').value;
     const tbody = $('recent-pallets-tbody');
-    tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted">Cargando tarimas...</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted">Cargando tarimas...</td></tr>';
 
     try {
       const res = await apiCall('listRecentPallets', { zona: zona, limit: 60 }, { silent: true });
       const list = res.pallets || [];
       if (!list.length) {
-        tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted">No hay tarimas registradas con este filtro.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted">No hay tarimas registradas con este filtro.</td></tr>';
         return;
       }
 
@@ -1034,8 +1042,9 @@
         <tr>
           <td class="mono"><strong>${escapeHtml(p.idTarima)}</strong></td>
           <td class="mono">${escapeHtml(p.numeroTienda || '—')}</td>
+          <td class="mono"><strong>${escapeHtml(p.ubicacionActual || '—')}</strong></td>
+          <td class="mono"><span class="badge badge-neutral">${escapeHtml(p.idZonaActual || '—')}</span></td>
           <td><span class="badge badge-info">${escapeHtml(p.zonaActual)}</span></td>
-          <td>${escapeHtml(p.tipoTarima || 'ESTANDAR')}</td>
           <td class="mono">${escapeHtml(p.ultimoMovimiento || p.fechaCreacion)}</td>
           <td>${escapeHtml(formatDuration(p.tiempoEnZonaActualMin))}</td>
           <td>
@@ -1047,7 +1056,7 @@
         </tr>
       `).join('');
     } catch (err) {
-      tbody.innerHTML = `<tr><td colspan="7" class="text-center text-muted">${escapeHtml(err.message)}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="8" class="text-center text-muted">${escapeHtml(err.message)}</td></tr>`;
     }
   }
 

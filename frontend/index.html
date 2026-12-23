@@ -1,0 +1,1156 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#00205B">
+  <title>Control de Tarimas CEDIS Petco</title>
+
+  <!-- Tipografía moderna para lectura rápida en almacén -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="styles.css?v=1.2.0">
+
+  <!-- Librerías externas confiables (QR, Código de barras, Escáner cámara, Gráficas, Exportación Excel) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js" defer></script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
+  <script>
+    window.APP_CONFIG = window.APP_CONFIG || {
+      APP_NAME: 'Control de Tarimas CEDIS Petco',
+      VERSION: '1.0.0',
+      API_URL: 'https://script.google.com/macros/s/AKfycbzNWqaKa-DCIxIAoL_nBpYdYIdhOdM1qvEkBO7sAlTX5URSfJNAzP-9sJLuzKqgarlp/exec',
+      REQUEST_TIMEOUT_MS: 25000,
+      ENABLE_AUDIO_FEEDBACK: true
+    };
+  </script>
+  <script src="config.js?v=1.2.0" defer></script>
+  <script src="app.js?v=1.2.0" defer></script>
+</head>
+<body>
+  <!-- ======================================================================
+       A. PANTALLA DE LOGIN
+       ====================================================================== -->
+  <section id="view-login" class="login-screen">
+    <div class="login-card">
+      <div class="login-brand">
+        <img src="../assets/logo-petco.png" alt="Logo Petco CEDIS" class="login-logo" onerror="this.style.display='none'; document.getElementById('logo-fallback-login').style.display='flex';">
+        <div id="logo-fallback-login" class="logo-fallback" style="display:none;">
+          <span class="logo-fallback-badge">petco</span>
+          <span class="logo-fallback-sub">CEDIS</span>
+        </div>
+        <h1>Control de Tarimas CEDIS</h1>
+        <p class="login-subtitle">Sistema de Trazabilidad y Productividad Logística</p>
+      </div>
+
+      <div id="api-warning-banner" class="alert alert-warning hidden">
+        <strong>Conexión pendiente:</strong> Configura la URL de tu Google Apps Script en <code>frontend/config.js</code> o haz clic en "Configurar servidor" abajo.
+      </div>
+
+      <form id="login-form" class="login-form" autocomplete="off">
+        <div class="form-group">
+          <label for="login-employee-number">Número de empleado</label>
+          <input
+            type="text"
+            id="login-employee-number"
+            name="numeroEmpleado"
+            class="input-xl mono"
+            placeholder="Ej. 1000"
+            inputmode="numeric"
+            autocomplete="username"
+            required
+            autofocus
+          >
+        </div>
+
+        <div id="login-error" class="alert alert-danger hidden"></div>
+
+        <button type="submit" id="btn-login-submit" class="btn btn-primary btn-xl btn-block">
+          <span>Ingresar al Sistema</span>
+        </button>
+      </form>
+
+      <div class="login-footer">
+        <div class="connection-pill" id="login-connection-status">
+          <span class="status-dot dot-pending"></span>
+          <span>Verificando servidor...</span>
+        </div>
+        <button type="button" id="btn-open-api-config" class="btn-link">
+          Configurar servidor
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================================================================
+       SHELL PRINCIPAL DE LA APLICACIÓN (POST-LOGIN)
+       ====================================================================== -->
+  <div id="app-shell" class="app-shell hidden">
+    <!-- Sidebar Desktop / Drawer Mobile -->
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-header">
+        <div class="sidebar-brand">
+          <img src="../assets/logo-petco.png" alt="Petco CEDIS" class="sidebar-logo" onerror="this.style.display='none';">
+          <div class="sidebar-brand-text">
+            <strong>CEDIS Petco</strong>
+            <span>Control de Tarimas</span>
+          </div>
+        </div>
+        <button type="button" id="btn-close-sidebar" class="icon-btn mobile-only" aria-label="Cerrar menú">&times;</button>
+      </div>
+
+      <div class="sidebar-user-card">
+        <div class="user-avatar" id="sidebar-user-initials">AD</div>
+        <div class="user-meta">
+          <div class="user-name" id="sidebar-user-name">Usuario</div>
+          <div class="user-sub">
+            <span class="mono" id="sidebar-user-emp">#---</span>
+            <span class="role-badge" id="sidebar-user-role">OPERADOR</span>
+          </div>
+          <div class="user-dept" id="sidebar-user-dept"></div>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav" aria-label="Navegación principal">
+        <button type="button" class="nav-item active" data-section="home">
+          <span class="nav-icon">🏠</span>
+          <span>Menú Principal</span>
+        </button>
+        <button type="button" class="nav-item nav-highlight" data-section="move">
+          <span class="nav-icon">🔄</span>
+          <span>Mover Tarima</span>
+        </button>
+        <button type="button" class="nav-item" data-section="create">
+          <span class="nav-icon">➕</span>
+          <span>Crear Tarima</span>
+        </button>
+        <button type="button" class="nav-item" data-section="search">
+          <span class="nav-icon">🔍</span>
+          <span>Buscar Tarima</span>
+        </button>
+        <button type="button" class="nav-item" data-section="history">
+          <span class="nav-icon">📋</span>
+          <span id="nav-history-label">Historial / Mi Actividad</span>
+        </button>
+
+        <!-- Secciones exclusivas de ADMINISTRADOR (validadas también en backend) -->
+        <div class="nav-divider admin-only hidden">Administración</div>
+        <button type="button" class="nav-item admin-only hidden" data-section="dashboard">
+          <span class="nav-icon">📊</span>
+          <span>Dashboard Productividad</span>
+        </button>
+        <button type="button" class="nav-item admin-only hidden" data-section="users">
+          <span class="nav-icon">👥</span>
+          <span>Usuarios</span>
+        </button>
+        <button type="button" class="nav-item admin-only hidden" data-section="zones">
+          <span class="nav-icon">📍</span>
+          <span>Catálogo de Zonas</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="shift-pill">
+          <span>Turno actual:</span>
+          <strong id="sidebar-shift">---</strong>
+        </div>
+        <button type="button" id="btn-logout" class="btn btn-outline-danger btn-block">
+          Cerrar Sesión
+        </button>
+      </div>
+    </aside>
+
+    <div id="sidebar-backdrop" class="sidebar-backdrop hidden"></div>
+
+    <!-- Contenido Principal -->
+    <div class="main-wrapper">
+      <!-- Topbar -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" id="btn-open-sidebar" class="icon-btn mobile-only" aria-label="Abrir menú">☰</button>
+          <div>
+            <h2 id="topbar-title">Menú Principal</h2>
+            <p id="topbar-subtitle" class="topbar-subtitle">Operación CEDIS Petco</p>
+          </div>
+        </div>
+        <div class="topbar-right">
+          <span class="pill-shift desktop-only" id="topbar-shift">Turno: ---</span>
+          <button type="button" id="btn-sound-toggle" class="icon-btn" title="Sonido de confirmación">🔊</button>
+          <button type="button" id="btn-refresh-context" class="icon-btn" title="Sincronizar con Google Sheets">↻</button>
+          <button type="button" id="btn-operator-logout-top" class="icon-btn operator-only hidden" title="Cerrar sesión">🚪</button>
+        </div>
+      </header>
+
+      <main class="main-content">
+        <!-- ================================================================
+             B. MENÚ PRINCIPAL
+             ================================================================ -->
+        <section id="section-home" class="view-section active">
+          <div class="welcome-banner">
+            <div>
+              <h3 id="home-greeting">Bienvenido</h3>
+              <p id="home-user-subtitle">Selecciona una operación rápida para iniciar el control de tarimas en piso.</p>
+            </div>
+            <div class="home-mini-stats">
+              <div class="mini-stat">
+                <span class="mini-stat-label">Mis Movimientos Hoy</span>
+                <strong id="home-my-moves-today">0</strong>
+              </div>
+              <div class="mini-stat">
+                <span class="mini-stat-label">Tarimas Creadas Hoy</span>
+                <strong id="home-my-pallets-today">0</strong>
+              </div>
+              <div class="mini-stat">
+                <span class="mini-stat-label">Zonas Activas</span>
+                <strong id="home-active-zones">0</strong>
+              </div>
+            </div>
+          </div>
+
+          <div class="action-cards-grid">
+            <button type="button" class="action-card action-card-primary" data-go="move">
+              <div class="action-card-icon">🔄</div>
+              <div class="action-card-body">
+                <h4>Mover Tarima</h4>
+                <p>Escanea la tarima, verifica sus datos y elige la nueva zona destino.</p>
+              </div>
+            </button>
+
+            <button type="button" class="action-card" data-go="create">
+              <div class="action-card-icon">➕</div>
+              <div class="action-card-body">
+                <h4>Crear Tarima</h4>
+                <p>Escanea código de 14 dígitos (extrae 8), captura tienda (7101-7501) y ubicación.</p>
+              </div>
+            </button>
+
+            <button type="button" class="action-card" data-go="search">
+              <div class="action-card-icon">🔍</div>
+              <div class="action-card-body">
+                <h4>Buscar Tarima</h4>
+                <p>Consulta ubicación actual, tienda, creador e historial cronológico.</p>
+              </div>
+            </button>
+
+            <button type="button" class="action-card" data-go="history">
+              <div class="action-card-icon">📋</div>
+              <div class="action-card-body">
+                <h4 id="home-card-history-title">Historial y Mi Actividad</h4>
+                <p id="home-card-history-desc">Revisa tus movimientos registrados durante el turno y periodos anteriores.</p>
+              </div>
+            </button>
+
+            <button type="button" class="action-card admin-only hidden" data-go="dashboard">
+              <div class="action-card-icon">📊</div>
+              <div class="action-card-body">
+                <h4>Dashboard de Productividad</h4>
+                <p>Indicadores generales, gráficas, ranking por operador, permanencia por zona y exportación.</p>
+              </div>
+            </button>
+
+            <button type="button" class="action-card admin-only hidden" data-go="users">
+              <div class="action-card-icon">👥</div>
+              <div class="action-card-body">
+                <h4>Administración de Usuarios</h4>
+                <p>Alta, edición, departamento, rol y activación/desactivación de colaboradores.</p>
+              </div>
+            </button>
+
+            <button type="button" class="action-card admin-only hidden" data-go="zones">
+              <div class="action-card-icon">📍</div>
+              <div class="action-card-body">
+                <h4>Catálogo de Zonas</h4>
+                <p>Administra las zonas y ubicaciones del CEDIS disponibles para operación.</p>
+              </div>
+            </button>
+
+            <button type="button" id="btn-operator-logout-home" class="action-card action-card-logout operator-only hidden">
+              <div class="action-card-icon">🚪</div>
+              <div class="action-card-body">
+                <h4>Cerrar Sesión</h4>
+                <p>Finalizar turno actual de forma segura en este dispositivo.</p>
+              </div>
+            </button>
+          </div>
+        </section>
+
+        <!-- ================================================================
+             C. CREAR TARIMA (SIMPLIFICADA PARA CAPTURA RÁPIDA)
+             ================================================================ -->
+        <section id="section-create" class="view-section">
+          <div class="card create-simple-card">
+            <div class="card-header">
+              <h3>Crear Tarima</h3>
+              <span class="badge badge-info">14 → 8 dígitos</span>
+            </div>
+
+            <form id="form-create-pallet" class="form-stack" autocomplete="off">
+              <div class="form-group">
+                <label for="create-pallet-code">1. Código de tarima (14 dígitos) *</label>
+                <div class="input-with-btn">
+                  <input
+                    type="text"
+                    id="create-pallet-code"
+                    class="mono input-xl"
+                    inputmode="numeric"
+                    maxlength="14"
+                    placeholder="Escanea 14 dígitos (ej. 00118452670001)"
+                    required
+                  >
+                  <button type="button" id="btn-create-camera" class="btn btn-secondary btn-lg" title="Escanear código">📷</button>
+                </div>
+                <div id="create-extracted-preview" class="extracted-id-pill hidden">
+                  <span>ID Tarima (8 dígitos):</span>
+                  <strong class="mono" id="create-extracted-id">--------</strong>
+                </div>
+              </div>
+
+              <div class="form-row-2">
+                <div class="form-group">
+                  <label for="create-pallet-store">2. Tienda (7101 - 7501) *</label>
+                  <input
+                    type="text"
+                    id="create-pallet-store"
+                    class="mono input-xl"
+                    inputmode="numeric"
+                    maxlength="4"
+                    placeholder="Ej. 7101"
+                    required
+                  >
+                </div>
+
+                <div class="form-group">
+                  <label for="create-pallet-location">3. Ubicación (ej. A1-01) *</label>
+                  <div class="input-with-btn">
+                    <input
+                      type="text"
+                      id="create-pallet-location"
+                      class="mono input-xl"
+                      list="create-locations-datalist"
+                      placeholder="Escanea o escribe A1-01"
+                      required
+                    >
+                    <button type="button" id="btn-create-location-camera" class="btn btn-secondary btn-lg" title="Escanear ubicación">📷</button>
+                  </div>
+                  <datalist id="create-locations-datalist"></datalist>
+                  <div id="create-detected-zone-box" class="detected-zone-pill hidden">
+                    <span>Zona:</span>
+                    <strong id="create-detected-zone">---</strong>
+                  </div>
+                </div>
+              </div>
+
+              <div class="form-row-2">
+                <div class="form-group">
+                  <label for="create-pallet-type">Tipo de tarima</label>
+                  <select id="create-pallet-type" required></select>
+                </div>
+                <div class="form-group">
+                  <label for="create-pallet-obs">Observaciones (opcional)</label>
+                  <input type="text" id="create-pallet-obs" maxlength="250" placeholder="Opcional...">
+                </div>
+              </div>
+
+              <button type="submit" id="btn-save-pallet" class="btn btn-primary btn-xl btn-block">
+                GUARDAR TARIMA
+              </button>
+            </form>
+          </div>
+
+          <!-- Etiqueta QR Generada (solo aparece después de guardar) -->
+          <div class="card hidden" id="create-qr-panel">
+            <div class="card-header">
+              <h3>Tarima Guardada — Etiqueta QR</h3>
+              <button type="button" id="btn-close-created-qr" class="icon-btn" aria-label="Cerrar etiqueta">&times;</button>
+            </div>
+
+            <div class="qr-label-wrapper">
+              <div class="printable-label" id="created-label-box">
+                <div class="label-header">
+                  <strong>PETCO CEDIS</strong>
+                  <span id="qr-label-type">ESTANDAR</span>
+                </div>
+                <div id="create-qrcode-canvas" class="qr-canvas-box"></div>
+                <div class="label-id mono" id="qr-label-id">00000000</div>
+                <svg id="create-barcode-svg" class="barcode-svg"></svg>
+                <div class="label-meta">
+                  <div><strong>Tienda:</strong> <span class="mono" id="qr-label-store">---</span></div>
+                  <div><strong>Zona:</strong> <span id="qr-label-zone">---</span></div>
+                  <div><strong>Creada:</strong> <span id="qr-label-date">---</span></div>
+                </div>
+              </div>
+
+              <div class="btn-group-wrap">
+                <button type="button" id="btn-print-created-qr" class="btn btn-primary">🖨️ Imprimir</button>
+                <button type="button" id="btn-download-created-qr" class="btn btn-secondary">⬇️ Descargar QR</button>
+                <button type="button" id="btn-move-created-pallet" class="btn btn-success">🔄 Mover Ahora</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================================================================
+             D. MOVER TARIMA (SIMPLIFICADA — SOLO ESCANEAR Y TOCAR NUEVA ZONA)
+             ================================================================ -->
+        <section id="section-move" class="view-section">
+          <div id="move-success-banner" class="move-success-banner hidden">
+            <div class="move-success-icon">✅</div>
+            <div class="move-success-text">
+              <strong id="move-success-title">Movimiento registrado correctamente</strong>
+              <p id="move-success-detail">---</p>
+            </div>
+            <button type="button" id="btn-dismiss-move-banner" class="icon-btn">&times;</button>
+          </div>
+
+          <div class="card move-scan-card">
+            <div class="card-header">
+              <h3>1. Escanear Tarima</h3>
+            </div>
+
+            <div class="scan-bar">
+              <input
+                type="text"
+                id="move-scan-input"
+                class="input-xl mono"
+                placeholder="Escanea 14 dígitos o ID de 8 dígitos..."
+                autocomplete="off"
+              >
+              <button type="button" id="btn-move-lookup" class="btn btn-primary btn-lg">Buscar</button>
+              <button type="button" id="btn-move-camera" class="btn btn-secondary btn-lg" title="Escanear con cámara">📷</button>
+            </div>
+          </div>
+
+          <!-- Tarjeta compacta de datos + botones de nueva zona (ID_ZONA) -->
+          <div id="move-pallet-workspace" class="hidden">
+            <div class="card current-location-card">
+              <div class="current-location-grid">
+                <div>
+                  <span class="field-caption">TARIMA</span>
+                  <div class="pallet-big-id mono" id="move-pallet-id">---</div>
+                  <div class="pallet-sub-meta">
+                    <span class="badge badge-info" id="move-pallet-store">Tienda: ---</span>
+                    <span class="badge badge-neutral" id="move-pallet-type">---</span>
+                    <span id="move-pallet-dwell">---</span>
+                  </div>
+                </div>
+                <div class="current-zone-box">
+                  <span class="field-caption">ZONA ACTUAL</span>
+                  <div class="current-zone-value" id="move-current-zone">---</div>
+                  <small id="move-last-date">---</small>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h3>2. Toca la Nueva Zona Destino</h3>
+              </div>
+
+              <!-- Cuadrícula táctil de botones grandes por zona (ID_ZONA) -->
+              <div id="move-zone-buttons" class="zone-touch-grid"></div>
+
+              <div class="form-group mt-md">
+                <input type="text" id="move-observations" maxlength="250" placeholder="Observaciones (opcional)...">
+              </div>
+
+              <div class="move-confirm-footer">
+                <button type="button" id="btn-confirm-movement" class="btn btn-success btn-confirm-big" disabled>
+                  CONFIRMAR MOVIMIENTO
+                </button>
+                <button type="button" id="btn-cancel-movement" class="btn btn-secondary btn-lg">
+                  Limpiar
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================================================================
+             E. BUSCAR TARIMA Y TRAZABILIDAD COMPLETA
+             ================================================================ -->
+        <section id="section-search" class="view-section">
+          <div class="card">
+            <div class="card-header">
+              <h3>Consultar Tarima por ID o Escaneo</h3>
+            </div>
+            <div class="scan-bar">
+              <input
+                type="text"
+                id="search-pallet-input"
+                class="input-xl mono"
+                placeholder="Escanea 14 dígitos o ingresa ID de 8 dígitos (ej. 11845267)"
+                autocomplete="off"
+              >
+              <button type="button" id="btn-search-pallet" class="btn btn-primary btn-lg">Consultar</button>
+              <button type="button" id="btn-search-camera" class="btn btn-secondary btn-lg">📷 Escanear QR</button>
+            </div>
+          </div>
+
+          <!-- Detalle de la tarima consultada -->
+          <div id="search-detail-container" class="hidden">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <span class="field-caption">DETALLE DE TARIMA</span>
+                  <h3 class="mono" id="detail-pallet-id">---</h3>
+                </div>
+                <div class="btn-group-wrap">
+                  <button type="button" id="btn-detail-qr" class="btn btn-secondary">🏷️ Ver / Imprimir QR</button>
+                  <button type="button" id="btn-detail-move" class="btn btn-primary">🔄 Mover Tarima</button>
+                </div>
+              </div>
+
+              <div class="detail-kpi-grid">
+                <div class="detail-box detail-box-highlight">
+                  <span>Zona Actual</span>
+                  <strong id="detail-current-zone">---</strong>
+                </div>
+                <div class="detail-box">
+                  <span>Número de Tienda</span>
+                  <strong class="mono" id="detail-store">---</strong>
+                </div>
+                <div class="detail-box">
+                  <span>Fecha de Creación</span>
+                  <strong class="mono" id="detail-created-at">---</strong>
+                </div>
+                <div class="detail-box">
+                  <span>Usuario Creador</span>
+                  <strong id="detail-creator">---</strong>
+                </div>
+                <div class="detail-box">
+                  <span>Último Movimiento</span>
+                  <strong class="mono" id="detail-last-move">---</strong>
+                </div>
+                <div class="detail-box">
+                  <span>Tipo / Estatus</span>
+                  <strong id="detail-type-status">---</strong>
+                </div>
+                <div class="detail-box">
+                  <span>Total Movimientos</span>
+                  <strong id="detail-move-count">0</strong>
+                </div>
+              </div>
+            </div>
+
+            <div class="grid-two-col">
+              <!-- Tiempo acumulado por zona -->
+              <div class="card">
+                <div class="card-header">
+                  <h3>Tiempo Acumulado por Zona</h3>
+                </div>
+                <div id="detail-zone-times" class="zone-time-list"></div>
+              </div>
+
+              <!-- Historial cronológico -->
+              <div class="card">
+                <div class="card-header">
+                  <h3>Historial Cronológico de Movimientos</h3>
+                </div>
+                <div id="detail-timeline" class="timeline"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Listado rápido de tarimas recientes -->
+          <div class="card">
+            <div class="card-header">
+              <h3>Tarimas Recientes en CEDIS</h3>
+              <div class="inline-filters">
+                <select id="recent-pallets-zone-filter" aria-label="Filtrar por zona">
+                  <option value="">Todas las zonas</option>
+                </select>
+                <button type="button" id="btn-reload-recent-pallets" class="btn btn-secondary btn-sm">Actualizar</button>
+              </div>
+            </div>
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>ID Tarima</th>
+                    <th>Tienda</th>
+                    <th>Zona Actual</th>
+                    <th>Tipo</th>
+                    <th>Último Movimiento</th>
+                    <th>Permanencia</th>
+                    <th>Acciones</th>
+                  </tr>
+                </thead>
+                <tbody id="recent-pallets-tbody">
+                  <tr><td colspan="7" class="text-center text-muted">Cargando tarimas...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================================================================
+             HISTORIAL DE TARIMAS / MI ACTIVIDAD
+             ================================================================ -->
+        <section id="section-history" class="view-section">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3 id="history-view-title">Mi Actividad Reciente</h3>
+                <p class="card-subtitle" id="history-view-subtitle">Movimientos registrados con tu número de empleado</p>
+              </div>
+              <div class="btn-group-wrap">
+                <button type="button" id="btn-history-export-csv" class="btn btn-secondary btn-sm admin-only hidden">Exportar CSV</button>
+                <button type="button" id="btn-history-export-xlsx" class="btn btn-success btn-sm admin-only hidden">Exportar Excel</button>
+              </div>
+            </div>
+
+            <form id="form-history-filters" class="filter-grid">
+              <div class="form-group">
+                <label for="hist-date-start">Fecha inicial</label>
+                <input type="date" id="hist-date-start">
+              </div>
+              <div class="form-group">
+                <label for="hist-date-end">Fecha final</label>
+                <input type="date" id="hist-date-end">
+              </div>
+              <div class="form-group admin-only hidden">
+                <label for="hist-pallet-id">ID Tarima</label>
+                <input type="text" id="hist-pallet-id" class="mono" placeholder="TAR-...">
+              </div>
+              <div class="form-group admin-only hidden">
+                <label for="hist-emp">No. Empleado</label>
+                <input type="text" id="hist-emp" placeholder="Ej. 1000">
+              </div>
+              <div class="form-group admin-only hidden">
+                <label for="hist-turno">Turno</label>
+                <select id="hist-turno">
+                  <option value="">Todos</option>
+                  <option value="MATUTINO">MATUTINO</option>
+                  <option value="VESPERTINO">VESPERTINO</option>
+                  <option value="NOCTURNO">NOCTURNO</option>
+                </select>
+              </div>
+              <div class="form-group filter-actions">
+                <button type="submit" class="btn btn-primary">Filtrar</button>
+                <button type="button" id="btn-hist-clear" class="btn btn-secondary">Limpiar</button>
+              </div>
+            </form>
+
+            <div class="table-responsive mt-md">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Fecha y Hora</th>
+                    <th>ID Tarima</th>
+                    <th>Zona Origen</th>
+                    <th>Zona Destino</th>
+                    <th>Tiempo en Zona</th>
+                    <th>Colaborador</th>
+                    <th>Turno</th>
+                    <th>Observaciones</th>
+                  </tr>
+                </thead>
+                <tbody id="history-tbody">
+                  <tr><td colspan="8" class="text-center text-muted">Sin movimientos registrados.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================================================================
+             F. ADMINISTRACIÓN DE USUARIOS (SOLO ADMINISTRADOR)
+             ================================================================ -->
+        <section id="section-users" class="view-section">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>Administración de Usuarios</h3>
+                <p class="card-subtitle">Control de operadores y administradores autorizados</p>
+              </div>
+              <button type="button" id="btn-new-user" class="btn btn-primary">+ Nuevo Usuario</button>
+            </div>
+
+            <div class="filter-grid">
+              <div class="form-group">
+                <label for="users-search">Buscar por número de empleado o nombre</label>
+                <input type="text" id="users-search" placeholder="Buscar colaborador...">
+              </div>
+              <div class="form-group">
+                <label for="users-filter-dept">Departamento</label>
+                <select id="users-filter-dept">
+                  <option value="">Todos</option>
+                  <option value="CARGA GARANTIZADA">Carga garantizada</option>
+                  <option value="ARMADO">Armado</option>
+                  <option value="EMBARQUES">Embarques</option>
+                  <option value="APOYO">Apoyo</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="users-filter-role">Perfil</label>
+                <select id="users-filter-role">
+                  <option value="">Todos</option>
+                  <option value="OPERADOR">OPERADOR</option>
+                  <option value="ADMINISTRADOR">ADMINISTRADOR</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="users-filter-status">Estatus</label>
+                <select id="users-filter-status">
+                  <option value="">Todos</option>
+                  <option value="ACTIVO">ACTIVO</option>
+                  <option value="INACTIVO">INACTIVO</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="table-responsive mt-md">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>No. Empleado</th>
+                    <th>Nombre Completo</th>
+                    <th>Departamento</th>
+                    <th>Rol</th>
+                    <th>Estatus</th>
+                    <th>Fecha Alta</th>
+                    <th>Acciones</th>
+                  </tr>
+                </thead>
+                <tbody id="users-tbody">
+                  <tr><td colspan="8" class="text-center text-muted">Cargando usuarios...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================================================================
+             CATÁLOGO DE ZONAS Y UBICACIONES (SOLO ADMINISTRADOR)
+             ================================================================ -->
+        <section id="section-zones" class="view-section">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>Catálogo de Zonas y Ubicaciones del CEDIS</h3>
+                <p class="card-subtitle">Zona (<code>ID_ZONA</code>) agrupa múltiples ubicaciones (<code>NOMBRE_ZONA</code>, ej. A2-11)</p>
+              </div>
+              <button type="button" id="btn-new-zone" class="btn btn-primary">+ Nueva Ubicación / Zona</button>
+            </div>
+
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Zona (ID_ZONA)</th>
+                    <th>Ubicación (NOMBRE_ZONA)</th>
+                    <th>Descripción</th>
+                    <th>Estatus</th>
+                    <th>Acciones</th>
+                  </tr>
+                </thead>
+                <tbody id="zones-tbody">
+                  <tr><td colspan="5" class="text-center text-muted">Cargando zonas...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================================================================
+             G. DASHBOARD DE PRODUCTIVIDAD (EXCLUSIVO ADMINISTRADOR)
+             ================================================================ -->
+        <section id="section-dashboard" class="view-section">
+          <!-- Barra de Filtros y Exportación -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>Dashboard de Productividad CEDIS</h3>
+                <p class="card-subtitle" id="dash-updated-at">Actualizado: ---</p>
+              </div>
+              <div class="btn-group-wrap">
+                <button type="button" class="btn btn-secondary btn-sm dash-preset" data-preset="today">Hoy</button>
+                <button type="button" class="btn btn-secondary btn-sm dash-preset" data-preset="7d">7 días</button>
+                <button type="button" class="btn btn-secondary btn-sm dash-preset" data-preset="30d">30 días</button>
+                <button type="button" class="btn btn-secondary btn-sm dash-preset" data-preset="all">Todo</button>
+                <button type="button" id="btn-dash-export-csv" class="btn btn-secondary btn-sm">📄 Exportar CSV</button>
+                <button type="button" id="btn-dash-export-xlsx" class="btn btn-success btn-sm">📊 Exportar Excel</button>
+              </div>
+            </div>
+
+            <form id="form-dashboard-filters" class="filter-grid">
+              <div class="form-group">
+                <label for="dash-date-start">Fecha inicial</label>
+                <input type="date" id="dash-date-start">
+              </div>
+              <div class="form-group">
+                <label for="dash-date-end">Fecha final</label>
+                <input type="date" id="dash-date-end">
+              </div>
+              <div class="form-group">
+                <label for="dash-user">Usuario (nombre)</label>
+                <input type="text" id="dash-user" placeholder="Todos">
+              </div>
+              <div class="form-group">
+                <label for="dash-emp">Número de empleado</label>
+                <input type="text" id="dash-emp" placeholder="Ej. 1000">
+              </div>
+              <div class="form-group">
+                <label for="dash-zone-origin">Zona origen</label>
+                <select id="dash-zone-origin"><option value="">Todas</option></select>
+              </div>
+              <div class="form-group">
+                <label for="dash-zone-dest">Zona destino</label>
+                <select id="dash-zone-dest"><option value="">Todas</option></select>
+              </div>
+              <div class="form-group">
+                <label for="dash-turno">Turno</label>
+                <select id="dash-turno">
+                  <option value="">Todos</option>
+                  <option value="MATUTINO">MATUTINO</option>
+                  <option value="VESPERTINO">VESPERTINO</option>
+                  <option value="NOCTURNO">NOCTURNO</option>
+                </select>
+              </div>
+              <div class="form-group filter-actions">
+                <button type="submit" class="btn btn-primary">Aplicar Filtros</button>
+                <button type="button" id="btn-dash-reset" class="btn btn-secondary">Limpiar</button>
+              </div>
+            </form>
+          </div>
+
+          <!-- 12 Indicadores Principales (KPIs) -->
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <span class="kpi-label">1. Tarimas Creadas (Periodo)</span>
+              <strong class="kpi-value" id="kpi-tarimas-creadas">0</strong>
+              <small id="kpi-tarimas-total">Histórico: 0</small>
+            </div>
+            <div class="kpi-card kpi-primary">
+              <span class="kpi-label">2. Total Movimientos Válidos</span>
+              <strong class="kpi-value" id="kpi-total-movimientos">0</strong>
+              <small>Sin duplicidades</small>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">3. Movimientos por Hora</span>
+              <strong class="kpi-value" id="kpi-movs-hora">0</strong>
+              <small>Promedio por hora activa</small>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">4. Promedio por Colaborador</span>
+              <strong class="kpi-value" id="kpi-prom-colaborador">0</strong>
+              <small id="kpi-colaboradores-activos">0 colaboradores activos</small>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">5. Permanencia Promedio</span>
+              <strong class="kpi-value" id="kpi-permanencia-prom">0 min</strong>
+              <small>Tiempo promedio por zona</small>
+            </div>
+            <div class="kpi-card kpi-warning">
+              <span class="kpi-label">6. Tarimas Sin Movimiento</span>
+              <strong class="kpi-value" id="kpi-sin-movimiento">0</strong>
+              <small>Sin traslados registrados</small>
+            </div>
+            <div class="kpi-card kpi-accent">
+              <span class="kpi-label">7. Zona Mayor Flujo</span>
+              <strong class="kpi-value kpi-value-sm" id="kpi-zona-top">---</strong>
+              <small id="kpi-zona-top-sub">0 movimientos</small>
+            </div>
+            <div class="kpi-card kpi-success">
+              <span class="kpi-label">8. Mayor Productividad</span>
+              <strong class="kpi-value kpi-value-sm" id="kpi-user-top">---</strong>
+              <small id="kpi-user-top-sub">0 movimientos</small>
+            </div>
+          </div>
+
+          <!-- Gráficas del Dashboard -->
+          <div class="charts-grid">
+            <div class="card chart-card">
+              <div class="card-header">
+                <h3>Movimientos por Colaborador</h3>
+              </div>
+              <div class="chart-canvas-wrap"><canvas id="chart-by-user"></canvas></div>
+            </div>
+
+            <div class="card chart-card">
+              <div class="card-header">
+                <h3>Flujo de Movimientos por Zona</h3>
+              </div>
+              <div class="chart-canvas-wrap"><canvas id="chart-by-zone"></canvas></div>
+            </div>
+
+            <div class="card chart-card">
+              <div class="card-header">
+                <h3>Movimientos por Hora y Día</h3>
+                <div class="segmented-control">
+                  <button type="button" class="seg-btn active" data-time-mode="hour">Por Hora</button>
+                  <button type="button" class="seg-btn" data-time-mode="day">Por Día</button>
+                </div>
+              </div>
+              <div class="chart-canvas-wrap"><canvas id="chart-by-time"></canvas></div>
+            </div>
+
+            <div class="card chart-card">
+              <div class="card-header">
+                <h3>Distribución Actual de Tarimas por Zona</h3>
+              </div>
+              <div class="chart-canvas-wrap"><canvas id="chart-pallets-zone"></canvas></div>
+            </div>
+
+            <div class="card chart-card">
+              <div class="card-header">
+                <h3>Tiempo Promedio de Permanencia por Zona (min)</h3>
+              </div>
+              <div class="chart-canvas-wrap"><canvas id="chart-dwell-zone"></canvas></div>
+            </div>
+
+            <div class="card chart-card">
+              <div class="card-header">
+                <h3>Movimientos por Turno</h3>
+              </div>
+              <div class="chart-canvas-wrap"><canvas id="chart-by-shift"></canvas></div>
+            </div>
+          </div>
+
+          <!-- Tablas Analíticas -->
+          <div class="grid-two-col">
+            <div class="card">
+              <div class="card-header">
+                <h3>Ranking de Productividad por Operador</h3>
+              </div>
+              <div class="table-responsive">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>Colaborador</th>
+                      <th>Movimientos</th>
+                      <th>Mov/Hora</th>
+                      <th>Tarimas</th>
+                      <th>% Total</th>
+                    </tr>
+                  </thead>
+                  <tbody id="dash-ranking-tbody">
+                    <tr><td colspan="6" class="text-center text-muted">Sin datos en el periodo.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h3>Tarimas con Mayor Tiempo de Permanencia</h3>
+                <label class="checkbox-inline">
+                  <input type="checkbox" id="dash-only-stagnant"> Solo sin movimiento
+                </label>
+              </div>
+              <div class="table-responsive">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>ID Tarima</th>
+                      <th>Zona Actual</th>
+                      <th>Permanencia</th>
+                      <th>Último Mov.</th>
+                      <th>Estado</th>
+                    </tr>
+                  </thead>
+                  <tbody id="dash-dwell-tbody">
+                    <tr><td colspan="5" class="text-center text-muted">Sin tarimas registradas.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <!-- Navegación Inferior Rápida (Celular / Operador HandHeld) -->
+      <nav class="mobile-bottom-nav mobile-only" aria-label="Accesos rápidos móviles">
+        <button type="button" class="bottom-nav-item active" data-section="home">
+          <span>🏠</span><small>Inicio</small>
+        </button>
+        <button type="button" class="bottom-nav-item" data-section="move">
+          <span>🔄</span><small>Mover</small>
+        </button>
+        <button type="button" class="bottom-nav-item" data-section="create">
+          <span>➕</span><small>Crear</small>
+        </button>
+        <button type="button" class="bottom-nav-item" data-section="search">
+          <span>🔍</span><small>Buscar</small>
+        </button>
+        <button type="button" class="bottom-nav-item" data-section="history">
+          <span>📋</span><small>Actividad</small>
+        </button>
+      </nav>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       MODALES (ESCÁNER CÁMARA, USUARIO, ZONA, QR REIMPRESIÓN, CONFIG API)
+       ====================================================================== -->
+
+  <!-- Modal Escáner de Cámara QR / Código de Barras -->
+  <div id="modal-scanner" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>Escanear Código QR / Barras</h3>
+        <button type="button" class="icon-btn" data-close-modal="modal-scanner">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div id="qr-reader" class="qr-reader-box"></div>
+        <p class="form-hint text-center mt-sm">Apunta la cámara al código QR o código de barras de la tarima.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Crear / Editar Usuario -->
+  <div id="modal-user" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3 id="modal-user-title">Nuevo Usuario</h3>
+        <button type="button" class="icon-btn" data-close-modal="modal-user">&times;</button>
+      </div>
+      <form id="form-user-modal" class="modal-body form-stack">
+        <input type="hidden" id="user-modal-id">
+        <div class="form-group">
+          <label for="user-modal-emp">Número de empleado *</label>
+          <input type="text" id="user-modal-emp" class="mono" required placeholder="Ej. 1045">
+        </div>
+        <div class="form-group">
+          <label for="user-modal-name">Nombre completo *</label>
+          <input type="text" id="user-modal-name" required placeholder="Ej. JUAN PEREZ LOPEZ">
+        </div>
+        <div class="form-group">
+          <label for="user-modal-dept">Departamento *</label>
+          <select id="user-modal-dept" required>
+            <option value="">-- Selecciona departamento --</option>
+            <option value="CARGA GARANTIZADA">Carga garantizada</option>
+            <option value="ARMADO">Armado</option>
+            <option value="EMBARQUES">Embarques</option>
+            <option value="APOYO">Apoyo</option>
+          </select>
+        </div>
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="user-modal-role">Perfil / Rol *</label>
+            <select id="user-modal-role" required>
+              <option value="OPERADOR">OPERADOR</option>
+              <option value="ADMINISTRADOR">ADMINISTRADOR</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="user-modal-status">Estatus *</label>
+            <select id="user-modal-status" required>
+              <option value="ACTIVO">ACTIVO</option>
+              <option value="INACTIVO">INACTIVO</option>
+            </select>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close-modal="modal-user">Cancelar</button>
+          <button type="submit" id="btn-save-user" class="btn btn-primary">Guardar Usuario</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Crear / Editar Zona / Ubicación -->
+  <div id="modal-zone" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3 id="modal-zone-title">Nueva Ubicación / Zona</h3>
+        <button type="button" class="icon-btn" data-close-modal="modal-zone">&times;</button>
+      </div>
+      <form id="form-zone-modal" class="modal-body form-stack">
+        <input type="hidden" id="zone-modal-rowindex">
+        <div class="form-group">
+          <label for="zone-modal-idzona">Zona (ID_ZONA) *</label>
+          <input type="text" id="zone-modal-idzona" list="existing-zones-datalist" required placeholder="Ej. PASILLO, ARMADO, EMBARQUES">
+          <datalist id="existing-zones-datalist"></datalist>
+        </div>
+        <div class="form-group">
+          <label for="zone-modal-name">Ubicación (NOMBRE_ZONA) *</label>
+          <input type="text" id="zone-modal-name" class="mono" required placeholder="Ej. A2-11">
+        </div>
+        <div class="form-group">
+          <label for="zone-modal-desc">Descripción</label>
+          <input type="text" id="zone-modal-desc" maxlength="200" placeholder="Descripción operativa (opcional)">
+        </div>
+        <div class="form-group">
+          <label for="zone-modal-status">Estatus *</label>
+          <select id="zone-modal-status" required>
+            <option value="ACTIVO">ACTIVO</option>
+            <option value="INACTIVO">INACTIVO</option>
+          </select>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close-modal="modal-zone">Cancelar</button>
+          <button type="submit" id="btn-save-zone" class="btn btn-primary">Guardar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Reimprimir Etiqueta QR -->
+  <div id="modal-qr" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>Etiqueta QR de Tarima</h3>
+        <button type="button" class="icon-btn" data-close-modal="modal-qr">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="printable-label" id="modal-label-box">
+          <div class="label-header">
+            <strong>PETCO CEDIS</strong>
+            <span id="modal-qr-type">ESTANDAR</span>
+          </div>
+          <div id="modal-qrcode-canvas" class="qr-canvas-box"></div>
+          <div class="label-id mono" id="modal-qr-id">---</div>
+          <svg id="modal-barcode-svg" class="barcode-svg"></svg>
+          <div class="label-meta">
+            <div><strong>Tienda:</strong> <span class="mono" id="modal-qr-store">---</span></div>
+            <div><strong>Zona:</strong> <span id="modal-qr-zone">---</span></div>
+            <div><strong>Creada:</strong> <span id="modal-qr-date">---</span></div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" id="btn-modal-download-qr" class="btn btn-secondary">⬇️ Descargar QR</button>
+          <button type="button" id="btn-modal-print-qr" class="btn btn-primary">🖨️ Imprimir Etiqueta</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Configurar URL de Apps Script (opcional para pruebas / cambio de entorno) -->
+  <div id="modal-api-config" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>Configurar Servidor Apps Script</h3>
+        <button type="button" class="icon-btn" data-close-modal="modal-api-config">&times;</button>
+      </div>
+      <form id="form-api-config" class="modal-body form-stack">
+        <p class="form-hint">Pega la URL <code>/exec</code> de tu implementación Web App de Google Apps Script. Esta preferencia se guarda en este dispositivo.</p>
+        <div class="form-group">
+          <label for="input-api-url">URL de Aplicación Web (Apps Script)</label>
+          <input type="url" id="input-api-url" placeholder="https://script.google.com/macros/s/.../exec" required>
+        </div>
+        <div class="modal-footer">
+          <button type="button" id="btn-reset-api-url" class="btn btn-secondary">Usar config.js</button>
+          <button type="submit" class="btn btn-primary">Guardar y Probar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Área exclusiva de impresión térmica -->
+  <div id="print-area" class="print-only"></div>
+
+  <!-- Overlay de carga y Toasts -->
+  <div id="loading-overlay" class="loading-overlay hidden">
+    <div class="spinner"></div>
+    <p id="loading-text">Procesando en servidor...</p>
+  </div>
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+</body>
+</html>

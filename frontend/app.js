@@ -841,6 +841,8 @@
     $('move-current-zone').textContent = pallet.zonaActual;
     $('move-current-idzona').textContent = 'ID_ZONA: ' + (pallet.idZonaActual || '—');
     $('move-last-date').textContent = 'Último mov: ' + (pallet.ultimoMovimiento || pallet.fechaCreacion);
+    $('move-dest-location').value = '';
+    $('move-detected-zone-box').classList.add('hidden');
     $('move-observations').value = '';
 
     // Renderizar botones táctiles de zonas destino mostrando NOMBRE_ZONA y su ID_ZONA
@@ -861,20 +863,57 @@
         : (idCode ? `ID: ${idCode}` : 'Tocar destino');
       btn.innerHTML = `<span>${escapeHtml(zonaName)}</span><small>${escapeHtml(subText)}</small>`;
       if (!isCurrent) {
-        btn.addEventListener('click', () => selectMoveDestination(zonaName));
+        btn.addEventListener('click', () => selectMoveDestination(zonaName, true));
       }
       grid.appendChild(btn);
     });
 
     $('btn-confirm-movement').disabled = true;
+    setTimeout(() => $('move-dest-location').focus(), 80);
   }
 
-  function selectMoveDestination(zoneName) {
+  function updateMoveDetectedLocation(rawVal) {
+    const clean = String(rawVal || '').trim().toUpperCase().replace(/\s+/g, '');
+    const box = $('move-detected-zone-box');
+    const label = $('move-detected-zone');
+
+    if (!clean) {
+      box.classList.add('hidden');
+      if (!state.moveSelectedZone) {
+        $('btn-confirm-movement').disabled = true;
+      }
+      return null;
+    }
+
+    const found = (state.locations || []).find(l => String(l.ubicacion || '').replace(/\s+/g, '') === clean);
+    if (found) {
+      label.textContent = found.zona;
+      box.classList.remove('hidden');
+      state.moveSelectedZone = found.zona;
+      document.querySelectorAll('#move-zone-buttons .zone-btn').forEach(b => {
+        b.classList.toggle('selected', b.dataset.zone === found.zona);
+      });
+    } else {
+      box.classList.add('hidden');
+      state.moveSelectedZone = '';
+      document.querySelectorAll('#move-zone-buttons .zone-btn').forEach(b => b.classList.remove('selected'));
+    }
+
+    // Permitir confirmar para que el servidor valide en vivo contra ZONAS
+    $('btn-confirm-movement').disabled = !state.movePallet || !clean;
+    return found;
+  }
+
+  function selectMoveDestination(zoneName, clearLocationInput) {
     state.moveSelectedZone = zoneName;
+    if (clearLocationInput) {
+      $('move-dest-location').value = '';
+      $('move-detected-zone-box').classList.add('hidden');
+    }
     document.querySelectorAll('#move-zone-buttons .zone-btn').forEach(b => {
       b.classList.toggle('selected', b.dataset.zone === zoneName);
     });
-    $('btn-confirm-movement').disabled = !zoneName || !state.movePallet;
+    $('btn-confirm-movement').disabled = (!zoneName && !$('move-dest-location').value.trim()) || !state.movePallet;
   }
 
   function resetMoveWorkspace() {
@@ -882,6 +921,8 @@
     state.moveSelectedZone = '';
     $('move-pallet-workspace').classList.add('hidden');
     $('move-scan-input').value = '';
+    $('move-dest-location').value = '';
+    $('move-detected-zone-box').classList.add('hidden');
     $('move-observations').value = '';
     $('btn-confirm-movement').disabled = true;
     $('move-scan-input').focus();
@@ -890,12 +931,14 @@
   async function confirmMovement() {
     if (state.moveInFlight || !state.movePallet) return;
 
+    const ubicacionDestino = $('move-dest-location').value.trim().toUpperCase();
     const dest = state.moveSelectedZone;
-    if (!dest) {
-      showToast('Selecciona la zona destino.', 'warning');
+
+    if (!ubicacionDestino && !dest) {
+      showToast('Escanea la nueva ubicación (ej. A1-01) o toca una zona destino.', 'warning');
       return;
     }
-    if (dest === state.movePallet.zonaActual) {
+    if (!ubicacionDestino && dest === state.movePallet.zonaActual) {
       showToast('La zona destino no puede ser igual a la zona actual.', 'error');
       return;
     }
@@ -908,6 +951,7 @@
     try {
       const res = await apiCall('registerMovement', {
         idTarima: state.movePallet.idTarima,
+        ubicacionDestino: ubicacionDestino,
         zonaDestino: dest,
         observaciones: $('move-observations').value.trim(),
         requestId: generateRequestId()
@@ -917,8 +961,11 @@
       playBeep('success');
 
       $('move-success-title').textContent = `Movimiento confirmado: ${mov.idTarima}`;
+      const destLabel = mov.ubicacionDestino && mov.ubicacionDestino !== mov.zonaDestino
+        ? `${mov.zonaDestino} (${mov.ubicacionDestino})`
+        : mov.zonaDestino;
       $('move-success-detail').textContent =
-        `${mov.zonaOrigen} → ${mov.zonaDestino} | Permanencia anterior: ${formatDuration(mov.tiempoEnZona)} | Hora servidor: ${mov.hora} (${mov.turno})`;
+        `${mov.zonaOrigen} → ${destLabel} | Permanencia anterior: ${formatDuration(mov.tiempoEnZona)} | Hora servidor: ${mov.hora} (${mov.turno})`;
       $('move-success-banner').classList.remove('hidden');
 
       resetMoveWorkspace();
@@ -1993,6 +2040,30 @@
     });
     $('btn-move-camera').addEventListener('click', () => {
       startCameraScanner((code) => lookupPalletForMove(code));
+    });
+    $('move-dest-location').addEventListener('input', (e) => {
+      updateMoveDetectedLocation(e.target.value);
+    });
+    $('move-dest-location').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        if (updateMoveDetectedLocation($('move-dest-location').value)) {
+          playBeep('scan');
+          $('btn-confirm-movement').focus();
+        }
+      }
+    });
+    $('btn-move-location-camera').addEventListener('click', () => {
+      startCameraScanner((code) => {
+        const loc = String(code || '').trim().toUpperCase();
+        $('move-dest-location').value = loc;
+        if (updateMoveDetectedLocation(loc)) {
+          playBeep('scan');
+        } else {
+          playBeep('error');
+          showToast(`Ubicación "${loc}" no detectada en caché local; se validará al confirmar.`, 'warning');
+        }
+      });
     });
     $('btn-confirm-movement').addEventListener('click', confirmMovement);
     $('btn-cancel-movement').addEventListener('click', resetMoveWorkspace);

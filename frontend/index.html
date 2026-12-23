@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 
-  <link rel="stylesheet" href="styles.css?v=1.2.1">
+  <link rel="stylesheet" href="styles.css?v=1.2.2">
 
   <!-- Librerías externas confiables (QR, Código de barras, Escáner cámara, Gráficas, Exportación Excel) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
@@ -28,8 +28,8 @@
       ENABLE_AUDIO_FEEDBACK: true
     };
   </script>
-  <script src="config.js?v=1.2.1" defer></script>
-  <script src="app.js?v=1.2.1" defer></script>
+  <script src="config.js?v=1.2.2" defer></script>
+  <script src="app.js?v=1.2.2" defer></script>
 </head>
 <body>
   <!-- ======================================================================
@@ -451,11 +451,33 @@
 
             <div class="card">
               <div class="card-header">
-                <h3>2. Toca la Nueva Zona Destino</h3>
+                <h3>2. Nueva Ubicación (ej. A1-01) o Zona Destino</h3>
               </div>
 
-              <!-- Cuadrícula táctil de botones grandes por zona (ID_ZONA) -->
-              <div id="move-zone-buttons" class="zone-touch-grid"></div>
+              <div class="form-group">
+                <label for="move-dest-location">Escanea o escribe la ubicación destino (ej. A1-01)</label>
+                <div class="input-with-btn">
+                  <input
+                    type="text"
+                    id="move-dest-location"
+                    class="mono input-xl"
+                    list="create-locations-datalist"
+                    placeholder="Escanea o escribe A1-01..."
+                    autocomplete="off"
+                  >
+                  <button type="button" id="btn-move-location-camera" class="btn btn-secondary btn-lg" title="Escanear ubicación destino">📷</button>
+                </div>
+                <div id="move-detected-zone-box" class="detected-zone-pill hidden">
+                  <span>Zona detectada:</span>
+                  <strong id="move-detected-zone">---</strong>
+                </div>
+              </div>
+
+              <!-- Cuadrícula táctil opcional por zona (NOMBRE_ZONA / ID_ZONA) -->
+              <div class="form-group mt-md">
+                <label>O toca directamente la zona destino:</label>
+                <div id="move-zone-buttons" class="zone-touch-grid"></div>
+              </div>
 
               <div class="form-group mt-md">
                 <input type="text" id="move-observations" maxlength="250" placeholder="Observaciones (opcional)...">

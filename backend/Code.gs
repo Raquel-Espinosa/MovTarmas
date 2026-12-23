@@ -69,7 +69,9 @@ var SCHEMAS = {
     'ZONA_DESTINO',
     'TIEMPO_EN_ZONA',
     'OBSERVACIONES',
-    'TURNO'
+    'TURNO',
+    'UBICACION_ORIGEN',
+    'UBICACION_DESTINO'
   ],
   CONFIGURACION: [
     'CLAVE',
@@ -127,7 +129,7 @@ function doGet(e) {
       return jsonResponse_({
         ok: true,
         service: 'Control y Trazabilidad de Tarimas CEDIS Petco',
-        version: '1.1.3',
+        version: '1.1.4',
         serverTime: formatDateTime_(now, cfg.TIMEZONE),
         turnoActual: determineShift_(now, cfg)
       });
@@ -177,7 +179,7 @@ function doPost(e) {
       return jsonResponse_({
         ok: true,
         service: 'Control y Trazabilidad de Tarimas CEDIS Petco',
-        version: '1.1.3',
+        version: '1.1.4',
         serverTime: formatDateTime_(nowPing, cfgPing.TIMEZONE),
         turnoActual: determineShift_(nowPing, cfgPing)
       });
@@ -310,7 +312,7 @@ function configurarSpreadsheetId(nuevoId) {
     throw new Error('ID de Spreadsheet inválido.');
   }
   PropertiesService.getScriptProperties().setProperty('SPREADSHEET_ID', String(nuevoId).trim());
-  CacheService.getScriptCache().remove('SCHEMA_VERIFIED_V2');
+  CacheService.getScriptCache().remove('SCHEMA_VERIFIED_V3');
   return setupInicial();
 }
 
@@ -329,7 +331,7 @@ function getSpreadsheet_() {
  */
 function ensureSchema_(ss, forceCheck) {
   var cache = CacheService.getScriptCache();
-  if (!forceCheck && cache.get('SCHEMA_VERIFIED_V2') === '1') {
+  if (!forceCheck && cache.get('SCHEMA_VERIFIED_V3') === '1') {
     return;
   }
 
@@ -410,7 +412,7 @@ function ensureSchema_(ss, forceCheck) {
   }
 
   // Cachea verificación durante 10 minutos para máxima velocidad operativa
-  cache.put('SCHEMA_VERIFIED_V2', '1', 600);
+  cache.put('SCHEMA_VERIFIED_V3', '1', 600);
 }
 
 function formatHeaderRow_(sheet, colCount) {
@@ -1620,6 +1622,8 @@ function getAllMovementsRaw_(ss) {
       nombreUsuario: String(r.NOMBRE_USUARIO || '').trim(),
       zonaOrigen: String(r.ZONA_ORIGEN || '').trim().toUpperCase(),
       zonaDestino: String(r.ZONA_DESTINO || '').trim().toUpperCase(),
+      ubicacionOrigen: String(r.UBICACION_ORIGEN || '').trim().toUpperCase(),
+      ubicacionDestino: String(r.UBICACION_DESTINO || '').trim().toUpperCase(),
       tiempoEnZona: parseNumeric_(r.TIEMPO_EN_ZONA),
       observaciones: String(r.OBSERVACIONES || '').trim(),
       turno: String(r.TURNO || '').trim().toUpperCase(),
@@ -1631,15 +1635,16 @@ function getAllMovementsRaw_(ss) {
 function handleRegisterMovement_(ss, session, payload) {
   var extracted = extractPalletIdFromCode_(payload.idTarima, false);
   var idTarima = extracted.idTarima;
-  var zonaDestinoId = sanitizeText_(payload.zonaDestino, 80).toUpperCase();
+  var ubicacionDestinoRaw = sanitizeText_(payload.ubicacionDestino || '', 80).toUpperCase();
+  var zonaDestinoId = sanitizeText_(payload.zonaDestino || '', 80).toUpperCase();
   var observaciones = sanitizeText_(payload.observaciones, 250);
   var requestId = sanitizeText_(payload.requestId || '', 80);
 
   if (!idTarima) {
     throw createAppError_('VALIDATION_ERROR', 'Escanea o ingresa el código de la tarima.');
   }
-  if (!zonaDestinoId) {
-    throw createAppError_('VALIDATION_ERROR', 'Selecciona la zona destino (ID_ZONA).');
+  if (!ubicacionDestinoRaw && !zonaDestinoId) {
+    throw createAppError_('VALIDATION_ERROR', 'Escanea la nueva ubicación (ej. A1-01) o selecciona la zona destino.');
   }
 
   return withLock_(function() {
@@ -1672,19 +1677,44 @@ function handleRegisterMovement_(ss, session, payload) {
       throw createAppError_('PALLET_NOT_FOUND', 'La tarima "' + idTarima + '" no existe en el sistema.');
     }
 
-    // 4. Validar zona destino (ID_ZONA) existente y ACTIVA
-    var destZone = findZoneByIdZona_(ss, zonaDestinoId);
-    if (!destZone) {
-      throw createAppError_('INVALID_ZONE', 'La zona destino "' + zonaDestinoId + '" no existe en el catálogo.');
-    }
-    if (destZone.estatus !== 'ACTIVO') {
-      throw createAppError_('INACTIVE_ZONE', 'No se permiten movimientos hacia la zona inactiva "' + destZone.idZona + '".');
+    // 4. Resolver destino por Ubicación escaneada (prioridad) o por Zona seleccionada
+    var destZoneName = '';
+    var ubicacionDestinoFinal = '';
+
+    if (ubicacionDestinoRaw) {
+      var destLoc = findLocationByUbicacion_(ss, ubicacionDestinoRaw);
+      if (!destLoc) {
+        throw createAppError_('INVALID_LOCATION', 'La ubicación destino "' + ubicacionDestinoRaw + '" no existe en la pestaña ZONAS.');
+      }
+      if (destLoc.estatus !== 'ACTIVO') {
+        throw createAppError_('INACTIVE_LOCATION', 'No se permiten movimientos hacia la ubicación inactiva "' + ubicacionDestinoRaw + '".');
+      }
+      destZoneName = destLoc.zona || destLoc.idZona;
+      ubicacionDestinoFinal = destLoc.ubicacion || ubicacionDestinoRaw;
+    } else {
+      var destZone = findZoneByIdZona_(ss, zonaDestinoId);
+      if (!destZone) {
+        throw createAppError_('INVALID_ZONE', 'La zona destino "' + zonaDestinoId + '" no existe en el catálogo.');
+      }
+      if (destZone.estatus !== 'ACTIVO') {
+        throw createAppError_('INACTIVE_ZONE', 'No se permiten movimientos hacia la zona inactiva "' + destZone.idZona + '".');
+      }
+      destZoneName = destZone.idZona;
+      ubicacionDestinoFinal = destZone.idZona;
     }
 
-    // 5. No permitir movimientos hacia la misma zona
+    // 5. No permitir movimientos hacia la misma ubicación / zona sin cambio real
     var zonaOrigen = pallet.zonaActual;
-    if (zonaOrigen === destZone.idZona) {
-      throw createAppError_('SAME_ZONE', 'La tarima ' + idTarima + ' ya se encuentra en "' + zonaOrigen + '". Selecciona una zona diferente.');
+    var ubicacionOrigen = pallet.ubicacionActual || zonaOrigen;
+    var sameZone = zonaOrigen === destZoneName;
+    var sameLocation = ubicacionOrigen.replace(/\s+/g, '') === ubicacionDestinoFinal.replace(/\s+/g, '');
+
+    if (ubicacionDestinoRaw) {
+      if (sameZone && sameLocation) {
+        throw createAppError_('SAME_ZONE', 'La tarima ' + idTarima + ' ya se encuentra en la ubicación "' + ubicacionDestinoFinal + '" (' + zonaOrigen + ').');
+      }
+    } else if (sameZone) {
+      throw createAppError_('SAME_ZONE', 'La tarima ' + idTarima + ' ya se encuentra en "' + zonaOrigen + '". Selecciona una zona o ubicación diferente.');
     }
 
     // 6. Ventana anti-duplicado adicional por tarima
@@ -1695,7 +1725,7 @@ function handleRegisterMovement_(ss, session, payload) {
     if (recentRaw) {
       var recentInfo = JSON.parse(recentRaw);
       var elapsedSec = (new Date().getTime() - recentInfo.ts) / 1000;
-      if (elapsedSec < antiDupSec && recentInfo.dest === destZone.idZona) {
+      if (elapsedSec < antiDupSec && recentInfo.dest === destZoneName && recentInfo.loc === ubicacionDestinoFinal) {
         throw createAppError_('DUPLICATE_MOVEMENT', 'Movimiento duplicado detectado. Esta tarima acaba de moverse.');
       }
     }
@@ -1725,16 +1755,19 @@ function handleRegisterMovement_(ss, session, payload) {
       NUMERO_EMPLEADO: liveUser.numeroEmpleado,
       NOMBRE_USUARIO: liveUser.nombre,
       ZONA_ORIGEN: zonaOrigen,
-      ZONA_DESTINO: destZone.idZona,
+      ZONA_DESTINO: destZoneName,
       TIEMPO_EN_ZONA: tiempoEnZonaMin,
       OBSERVACIONES: observaciones,
-      TURNO: turno
+      TURNO: turno,
+      UBICACION_ORIGEN: ubicacionOrigen,
+      UBICACION_DESTINO: ubicacionDestinoFinal
     });
 
-    // 10. Actualizar zona actual y último movimiento en TARIMAS
+    // 10. Actualizar zona actual, ubicación actual y último movimiento en TARIMAS
     var tarimasSheet = ss.getSheetByName(SHEET_NAMES.TARIMAS);
     updateObjectRow_(tarimasSheet, pallet.rowIndex, {
-      ZONA_ACTUAL: destZone.idZona,
+      ZONA_ACTUAL: destZoneName,
+      UBICACION_ACTUAL: ubicacionDestinoFinal,
       ULTIMO_MOVIMIENTO: fechaHoraStr
     });
 
@@ -1742,13 +1775,17 @@ function handleRegisterMovement_(ss, session, payload) {
 
     cache.put(recentKey, JSON.stringify({
       ts: now.getTime(),
-      dest: destZone.idZona,
+      dest: destZoneName,
+      loc: ubicacionDestinoFinal,
       user: liveUser.numeroEmpleado
     }), Math.max(30, antiDupSec * 2));
 
+    var zoneRows = getZonesList_(ss, false);
+    var newIdZona = resolveIdZonaForPallet_(zoneRows, destZoneName, ubicacionDestinoFinal);
+
     var response = {
       ok: true,
-      message: 'Tarima ' + idTarima + ' movida de ' + zonaOrigen + ' a ' + destZone.idZona + '.',
+      message: 'Tarima ' + idTarima + ' movida a ' + ubicacionDestinoFinal + ' (' + destZoneName + ').',
       movement: {
         idMovimiento: idMovimiento,
         idTarima: idTarima,
@@ -1758,7 +1795,9 @@ function handleRegisterMovement_(ss, session, payload) {
         numeroEmpleado: liveUser.numeroEmpleado,
         nombreUsuario: liveUser.nombre,
         zonaOrigen: zonaOrigen,
-        zonaDestino: destZone.idZona,
+        zonaDestino: destZoneName,
+        ubicacionOrigen: ubicacionOrigen,
+        ubicacionDestino: ubicacionDestinoFinal,
         tiempoEnZona: tiempoEnZonaMin,
         observaciones: observaciones,
         turno: turno
@@ -1766,10 +1805,11 @@ function handleRegisterMovement_(ss, session, payload) {
       pallet: {
         idTarima: pallet.idTarima,
         numeroTienda: pallet.numeroTienda,
-        ubicacionActual: pallet.ubicacionActual,
+        ubicacionActual: ubicacionDestinoFinal,
+        idZonaActual: newIdZona,
         fechaCreacion: pallet.fechaCreacion,
         usuarioCreador: pallet.usuarioCreador,
-        zonaActual: destZone.idZona,
+        zonaActual: destZoneName,
         estatus: pallet.estatus,
         ultimoMovimiento: fechaHoraStr,
         tipoTarima: pallet.tipoTarima
@@ -1854,8 +1894,12 @@ function filterMovements_(movements, filters) {
   var idTarima = sanitizeText_(filters.idTarima || '', 50).toUpperCase();
 
   return movements.filter(function(m) {
-    // Solo considerar movimientos válidos (origen != destino)
-    if (!m.zonaOrigen || !m.zonaDestino || m.zonaOrigen === m.zonaDestino) return false;
+    // Solo considerar movimientos válidos (cambio de zona o cambio de ubicación específica)
+    var validMove = m.zonaOrigen && m.zonaDestino && (
+      m.zonaOrigen !== m.zonaDestino ||
+      (m.ubicacionOrigen && m.ubicacionDestino && m.ubicacionOrigen !== m.ubicacionDestino)
+    );
+    if (!validMove) return false;
     if (fechaInicio && m.fecha < fechaInicio) return false;
     if (fechaFin && m.fecha > fechaFin) return false;
     if (usuario && m.nombreUsuario.toUpperCase().indexOf(usuario) === -1) return false;
@@ -1887,7 +1931,11 @@ function handleGetDashboard_(ss, filters) {
   var validAllMovs = [];
   for (var i = 0; i < allMovsRaw.length; i++) {
     var m = allMovsRaw[i];
-    if (!seenMovIds[m.idMovimiento] && m.zonaOrigen && m.zonaDestino && m.zonaOrigen !== m.zonaDestino) {
+    var isRealMove = m.zonaOrigen && m.zonaDestino && (
+      m.zonaOrigen !== m.zonaDestino ||
+      (m.ubicacionOrigen && m.ubicacionDestino && m.ubicacionOrigen !== m.ubicacionDestino)
+    );
+    if (!seenMovIds[m.idMovimiento] && isRealMove) {
       seenMovIds[m.idMovimiento] = true;
       validAllMovs.push(m);
     }
@@ -2377,6 +2425,8 @@ function stripInternalFields_(mov) {
     nombreUsuario: mov.nombreUsuario,
     zonaOrigen: mov.zonaOrigen,
     zonaDestino: mov.zonaDestino,
+    ubicacionOrigen: mov.ubicacionOrigen || '',
+    ubicacionDestino: mov.ubicacionDestino || '',
     tiempoEnZona: mov.tiempoEnZona,
     observaciones: mov.observaciones,
     turno: mov.turno

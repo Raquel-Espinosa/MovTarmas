@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 
-  <link rel="stylesheet" href="styles.css?v=1.2.2">
+  <link rel="stylesheet" href="styles.css?v=1.2.3">
 
   <!-- Librerías externas confiables (QR, Código de barras, Escáner cámara, Gráficas, Exportación Excel) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
@@ -28,8 +28,8 @@
       ENABLE_AUDIO_FEEDBACK: true
     };
   </script>
-  <script src="config.js?v=1.2.2" defer></script>
-  <script src="app.js?v=1.2.2" defer></script>
+  <script src="config.js?v=1.2.3" defer></script>
+  <script src="app.js?v=1.2.3" defer></script>
 </head>
 <body>
   <!-- ======================================================================
@@ -311,14 +311,14 @@
 
               <div class="form-row-2">
                 <div class="form-group">
-                  <label for="create-pallet-store">2. Tienda (7101 - 7501) *</label>
+                  <label for="create-pallet-store">2. Tienda (7101-7501, 7608, 7609, 8501, 8601) *</label>
                   <input
                     type="text"
                     id="create-pallet-store"
                     class="mono input-xl"
                     inputmode="numeric"
                     maxlength="4"
-                    placeholder="Ej. 7101"
+                    placeholder="Ej. 7101 o 7609"
                     required
                   >
                 </div>
@@ -831,6 +831,19 @@
                 <input type="text" id="dash-emp" placeholder="Ej. 1000">
               </div>
               <div class="form-group">
+                <label for="dash-store">Tienda</label>
+                <input
+                  type="text"
+                  id="dash-store"
+                  class="mono"
+                  list="dash-stores-datalist"
+                  inputmode="numeric"
+                  maxlength="4"
+                  placeholder="Todas (ej. 7101)"
+                >
+                <datalist id="dash-stores-datalist"></datalist>
+              </div>
+              <div class="form-group">
                 <label for="dash-zone-origin">Zona origen</label>
                 <select id="dash-zone-origin"><option value="">Todas</option></select>
               </div>
@@ -984,6 +997,7 @@
                   <thead>
                     <tr>
                       <th>ID Tarima</th>
+                      <th>Tienda</th>
                       <th>Zona Actual</th>
                       <th>Permanencia</th>
                       <th>Último Mov.</th>
@@ -991,7 +1005,7 @@
                     </tr>
                   </thead>
                   <tbody id="dash-dwell-tbody">
-                    <tr><td colspan="5" class="text-center text-muted">Sin tarimas registradas.</td></tr>
+                    <tr><td colspan="6" class="text-center text-muted">Sin tarimas registradas.</td></tr>
                   </tbody>
                 </table>
               </div>

@@ -110,6 +110,15 @@ var VALID_DEPARTAMENTOS = ['CARGA GARANTIZADA', 'ARMADO', 'EMBARQUES', 'APOYO'];
 var VALID_TARIMA_ESTATUS = ['ACTIVA', 'EN TRANSITO', 'EMBARCADA', 'RETENIDA', 'CERRADA'];
 var STORE_NUM_MIN = 7101;
 var STORE_NUM_MAX = 7501;
+var EXTRA_VALID_STORES = ['7608', '7609', '8501', '8601'];
+
+function isValidStoreNumber_(val) {
+  var s = String(val || '').trim();
+  if (!/^\d{4}$/.test(s)) return false;
+  if (EXTRA_VALID_STORES.indexOf(s) !== -1) return true;
+  var n = parseInt(s, 10);
+  return n >= STORE_NUM_MIN && n <= STORE_NUM_MAX;
+}
 
 /* ============================================================================
  * PUNTOS DE ENTRADA WEB APP (doGet / doPost)
@@ -129,7 +138,7 @@ function doGet(e) {
       return jsonResponse_({
         ok: true,
         service: 'Control y Trazabilidad de Tarimas CEDIS Petco',
-        version: '1.1.4',
+        version: '1.1.5',
         serverTime: formatDateTime_(now, cfg.TIMEZONE),
         turnoActual: determineShift_(now, cfg)
       });
@@ -179,7 +188,7 @@ function doPost(e) {
       return jsonResponse_({
         ok: true,
         service: 'Control y Trazabilidad de Tarimas CEDIS Petco',
-        version: '1.1.4',
+        version: '1.1.5',
         serverTime: formatDateTime_(nowPing, cfgPing.TIMEZONE),
         turnoActual: determineShift_(nowPing, cfgPing)
       });
@@ -1367,12 +1376,11 @@ function handleCreatePallet_(ss, session, payload) {
   var observaciones = sanitizeText_(payload.observaciones, 250);
   var requestId = sanitizeText_(payload.requestId || '', 80);
 
-  if (!/^\d{4}$/.test(numeroTienda)) {
-    throw createAppError_('VALIDATION_ERROR', 'El número de tienda debe tener exactamente 4 dígitos (del 7101 al 7501).');
-  }
-  var tiendaNum = parseInt(numeroTienda, 10);
-  if (tiendaNum < STORE_NUM_MIN || tiendaNum > STORE_NUM_MAX) {
-    throw createAppError_('VALIDATION_ERROR', 'Número de tienda fuera de rango. Debe estar entre ' + STORE_NUM_MIN + ' y ' + STORE_NUM_MAX + '.');
+  if (!isValidStoreNumber_(numeroTienda)) {
+    throw createAppError_(
+      'VALIDATION_ERROR',
+      'Número de tienda inválido. Debe ser de 4 dígitos entre ' + STORE_NUM_MIN + ' y ' + STORE_NUM_MAX + ', o una de las tiendas autorizadas (' + EXTRA_VALID_STORES.join(', ') + ').'
+    );
   }
 
   if (!ubicacion) {
@@ -1892,6 +1900,7 @@ function filterMovements_(movements, filters) {
   var zonaDestino = sanitizeText_(filters.zonaDestino || '', 80).toUpperCase();
   var turno = sanitizeText_(filters.turno || '', 30).toUpperCase();
   var idTarima = sanitizeText_(filters.idTarima || '', 50).toUpperCase();
+  var numeroTienda = sanitizeText_(filters.numeroTienda || '', 10).replace(/\s+/g, '');
 
   return movements.filter(function(m) {
     // Solo considerar movimientos válidos (cambio de zona o cambio de ubicación específica)
@@ -1908,6 +1917,7 @@ function filterMovements_(movements, filters) {
     if (zonaDestino && m.zonaDestino !== zonaDestino) return false;
     if (turno && m.turno !== turno) return false;
     if (idTarima && m.idTarima.indexOf(idTarima) === -1) return false;
+    if (numeroTienda && String(m.numeroTienda || '').trim() !== numeroTienda) return false;
     return true;
   });
 }
@@ -1923,10 +1933,23 @@ function handleGetDashboard_(ss, filters) {
 
   var allPallets = getAllPallets_(ss);
   var allMovsRaw = getAllMovementsRaw_(ss);
-  var allZones = getZonesList_(ss, false);
   var allUsers = getAllUsers_(ss);
 
-  // Eliminar posibles duplicados por ID_MOVIMIENTO y validar movimientos reales
+  // Mapa de tarima -> tienda y catálogo de tiendas existentes
+  var palletStoreMap = {};
+  var storesSet = {};
+  for (var pIdx = 0; pIdx < allPallets.length; pIdx++) {
+    var pt = allPallets[pIdx];
+    palletStoreMap[pt.idTarima] = pt.numeroTienda || '';
+    if (pt.numeroTienda) {
+      storesSet[pt.numeroTienda] = true;
+    }
+  }
+  var allStoresCatalog = Object.keys(storesSet).sort();
+
+  var filtroTienda = sanitizeText_(filters.numeroTienda || '', 10).replace(/\s+/g, '');
+
+  // Eliminar posibles duplicados por ID_MOVIMIENTO, enriquecer con tienda y validar movimientos reales
   var seenMovIds = {};
   var validAllMovs = [];
   for (var i = 0; i < allMovsRaw.length; i++) {
@@ -1937,16 +1960,22 @@ function handleGetDashboard_(ss, filters) {
     );
     if (!seenMovIds[m.idMovimiento] && isRealMove) {
       seenMovIds[m.idMovimiento] = true;
+      m.numeroTienda = palletStoreMap[m.idTarima] || '';
       validAllMovs.push(m);
     }
   }
 
   var filteredMovs = filterMovements_(validAllMovs, filters);
 
+  // Ámbito de tarimas (filtradas por tienda si se eligió una tienda)
+  var scopedPallets = filtroTienda
+    ? allPallets.filter(function(p) { return p.numeroTienda === filtroTienda; })
+    : allPallets;
+
   // Tarimas creadas dentro del periodo filtrado
   var fechaInicio = sanitizeText_(filters.fechaInicio || '', 15);
   var fechaFin = sanitizeText_(filters.fechaFin || '', 15);
-  var palletsInPeriod = allPallets.filter(function(p) {
+  var palletsInPeriod = scopedPallets.filter(function(p) {
     var d = p.fechaCreacion ? p.fechaCreacion.substring(0, 10) : '';
     if (fechaInicio && d < fechaInicio) return false;
     if (fechaFin && d > fechaFin) return false;
@@ -1959,7 +1988,7 @@ function handleGetDashboard_(ss, filters) {
     palletsWithMovesSet[validAllMovs[k].idTarima] = true;
   }
 
-  var stagnantPallets = allPallets.filter(function(p) {
+  var stagnantPallets = scopedPallets.filter(function(p) {
     return !palletsWithMovesSet[p.idTarima];
   });
 
@@ -2087,13 +2116,15 @@ function handleGetDashboard_(ss, filters) {
 
   // Distribución actual de tarimas por zona + top tarimas con mayor tiempo de permanencia actual
   var tarimasPorZonaMap = {};
-  var tarimasConPermanencia = allPallets.map(function(p) {
+  var tarimasConPermanencia = scopedPallets.map(function(p) {
     tarimasPorZonaMap[p.zonaActual] = (tarimasPorZonaMap[p.zonaActual] || 0) + 1;
     var refMs = parseDateTimeMs_(p.ultimoMovimiento || p.fechaCreacion, cfg.TIMEZONE);
     var permanenciaMin = refMs ? Math.max(0, round1_((nowMs - refMs) / 60000)) : 0;
     return {
       idTarima: p.idTarima,
+      numeroTienda: p.numeroTienda,
       zonaActual: p.zonaActual,
+      ubicacionActual: p.ubicacionActual,
       tipoTarima: p.tipoTarima,
       estatus: p.estatus,
       usuarioCreador: p.usuarioCreador,
@@ -2136,7 +2167,7 @@ function handleGetDashboard_(ss, filters) {
     generatedAt: formatDateTime_(new Date(), cfg.TIMEZONE),
     kpis: {
       totalTarimasCreadasPeriodo: palletsInPeriod.length,
-      totalTarimasHistorico: allPallets.length,
+      totalTarimasHistorico: scopedPallets.length,
       totalMovimientos: totalMovimientos,
       movimientosPorHora: movimientosPorHoraPromedio,
       colaboradoresActivosPeriodo: rankingOperadores.length,
@@ -2162,6 +2193,7 @@ function handleGetDashboard_(ss, filters) {
     },
     catalogs: {
       zones: getUniqueZones_(ss, false).map(function(z) { return z.idZona; }),
+      stores: allStoresCatalog,
       users: allUsers.map(function(u) {
         return { numeroEmpleado: u.numeroEmpleado, nombre: u.nombre, estatus: u.estatus, departamento: u.departamento };
       })
@@ -2418,6 +2450,7 @@ function stripInternalFields_(mov) {
   return {
     idMovimiento: mov.idMovimiento,
     idTarima: mov.idTarima,
+    numeroTienda: mov.numeroTienda || '',
     fecha: mov.fecha,
     hora: mov.hora,
     fechaHora: mov.fechaHora,

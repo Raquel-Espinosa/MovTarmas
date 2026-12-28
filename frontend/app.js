@@ -337,6 +337,16 @@
     localStorage.setItem(STORAGE_KEYS.TOKEN, token);
   }
 
+  const EXTRA_VALID_STORES = ['7608', '7609', '8501', '8601'];
+
+  function isValidStoreNumber(val) {
+    const s = String(val || '').trim();
+    if (!/^\d{4}$/.test(s)) return false;
+    if (EXTRA_VALID_STORES.includes(s)) return true;
+    const n = Number(s);
+    return n >= 7101 && n <= 7501;
+  }
+
   function extractPalletId8(rawCode) {
     const clean = String(rawCode || '').trim().toUpperCase().replace(/\s+/g, '');
     if (/^\d{14}$/.test(clean)) {
@@ -661,9 +671,9 @@
       return;
     }
 
-    if (!/^\d{4}$/.test(numeroTienda) || Number(numeroTienda) < 7101 || Number(numeroTienda) > 7501) {
+    if (!isValidStoreNumber(numeroTienda)) {
       playBeep('error');
-      showToast('El número de tienda debe tener 4 dígitos entre 7101 y 7501.', 'warning');
+      showToast('Tienda inválida. Usa 4 dígitos entre 7101-7501 o las tiendas 7608, 7609, 8501, 8601.', 'warning');
       $('create-pallet-store').focus();
       return;
     }
@@ -1393,6 +1403,7 @@
       fechaFin: $('dash-date-end').value,
       usuario: $('dash-user').value.trim(),
       numeroEmpleado: $('dash-emp').value.trim(),
+      numeroTienda: $('dash-store').value.trim(),
       zonaOrigen: $('dash-zone-origin').value,
       zonaDestino: $('dash-zone-dest').value,
       turno: $('dash-turno').value
@@ -1473,6 +1484,13 @@
       $('dash-zone-dest').innerHTML = opts;
       $('dash-zone-origin').value = curO;
       $('dash-zone-dest').value = curD;
+    }
+
+    // Actualizar catálogo de tiendas en el filtro del dashboard
+    if (data.catalogs && Array.isArray(data.catalogs.stores)) {
+      $('dash-stores-datalist').innerHTML = data.catalogs.stores
+        .map(s => `<option value="${escapeHtml(s)}"></option>`)
+        .join('');
     }
 
     renderDashboardCharts(data.charts);
@@ -1661,7 +1679,7 @@
 
     const tbody = $('dash-dwell-tbody');
     if (!list.length) {
-      tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted">Sin tarimas para mostrar.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted">Sin tarimas para mostrar.</td></tr>';
       return;
     }
 
@@ -1670,6 +1688,7 @@
         <td class="mono">
           <button type="button" class="btn-link btn-inspect-pallet" data-id="${escapeHtml(t.idTarima)}">${escapeHtml(t.idTarima)}</button>
         </td>
+        <td class="mono">${escapeHtml(t.numeroTienda || '—')}</td>
         <td><span class="badge badge-info">${escapeHtml(t.zonaActual)}</span></td>
         <td class="mono"><strong>${escapeHtml(formatDuration(t.permanenciaActualMin))}</strong></td>
         <td class="mono">${escapeHtml(t.ultimoMovimiento || t.fechaCreacion)}</td>
@@ -1689,7 +1708,7 @@
     }
 
     const headers = [
-      'ID_MOVIMIENTO', 'ID_TARIMA', 'FECHA', 'HORA', 'FECHA_HORA',
+      'ID_MOVIMIENTO', 'ID_TARIMA', 'NUMERO_TIENDA', 'FECHA', 'HORA', 'FECHA_HORA',
       'NUMERO_EMPLEADO', 'NOMBRE_USUARIO', 'ZONA_ORIGEN', 'ZONA_DESTINO',
       'TIEMPO_EN_ZONA_MIN', 'TURNO', 'OBSERVACIONES'
     ];
@@ -1699,7 +1718,7 @@
 
     movements.forEach(m => {
       lines.push([
-        m.idMovimiento, m.idTarima, m.fecha, m.hora, m.fechaHora,
+        m.idMovimiento, m.idTarima, m.numeroTienda || '', m.fecha, m.hora, m.fechaHora,
         m.numeroEmpleado, m.nombreUsuario, m.zonaOrigen, m.zonaDestino,
         m.tiempoEnZona, m.turno, m.observaciones
       ].map(csvCell).join(','));
@@ -1758,6 +1777,7 @@
     const movRows = (d.filteredMovements || []).map(m => ({
       ID_MOVIMIENTO: m.idMovimiento,
       ID_TARIMA: m.idTarima,
+      NUMERO_TIENDA: m.numeroTienda || '',
       FECHA: m.fecha,
       HORA: m.hora,
       FECHA_HORA: m.fechaHora,
@@ -1774,7 +1794,9 @@
     // Hoja 4: Permanencia de Tarimas
     const dwellRows = (d.tables.tarimasMayorPermanencia || []).map(t => ({
       ID_TARIMA: t.idTarima,
+      NUMERO_TIENDA: t.numeroTienda || '',
       ZONA_ACTUAL: t.zonaActual,
+      UBICACION_ACTUAL: t.ubicacionActual || '',
       TIPO_TARIMA: t.tipoTarima,
       PERMANENCIA_MIN: t.permanenciaActualMin,
       ULTIMO_MOVIMIENTO: t.ultimoMovimiento,
@@ -2176,6 +2198,7 @@
       $('dash-date-end').value = '';
       $('dash-user').value = '';
       $('dash-emp').value = '';
+      $('dash-store').value = '';
       $('dash-zone-origin').value = '';
       $('dash-zone-dest').value = '';
       $('dash-turno').value = '';
